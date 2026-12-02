@@ -43,7 +43,7 @@ on:
         default: false
         type: boolean
       INJECT_KSU:
-        description: '🦊 Inject KernelSU (backslashxx)'
+        description: '🦊 Inject KernelSU'
         required: true
         default: false
         type: boolean
@@ -181,7 +181,7 @@ jobs:
         if: ${{ inputs.INJECT_KSU == true }}
         working-directory: ${{ env.KERNEL_DIR }}
         run: |
-          curl -LSs "https://raw.githubusercontent.com/backslashxx/KernelSU/refs/heads/master/kernel/setup.sh" | bash -s master
+          curl -LSs "https://raw.githubusercontent.com/manipvlator/KernelSU/refs/heads/main/kernel/setup.sh" | bash -s main
 
       - name: Setup Clang Toolchain Cache
         id: clang-cache
@@ -334,6 +334,7 @@ jobs:
           if [ "${{ inputs.INJECT_KSU }}" == "true" ]; then
             enable_config CONFIG_KSU
             enable_config CONFIG_KSU_TAMPER_SYSCALL_TABLE
+            disable_config CONFIG_KPROBES
           fi
 
           enable_config CONFIG_IKCONFIG
@@ -437,10 +438,6 @@ jobs:
             elif [ "${{ inputs.KERNEL_BRANCH }}" == "susfs" ]; then
               gh release download resukisu-susfs-35107 -R ExXyrou/KernelSU_Manager -p "*.apk" -D ksu_managers
               HAS_KSU=true
-            elif [ "${{ inputs.INJECT_KSU }}" == "true" ]; then
-              gh release download -R backslashxx/KernelSU -p "*.apk" -D ksu_managers
-              mv ksu_managers/*.apk ksu_managers/manager.apk
-              HAS_KSU=true
             fi
           fi
 
@@ -466,7 +463,7 @@ jobs:
           elif [ "${{ inputs.KERNEL_BRANCH }}" == "susfs" ]; then
             KSU_TEXT='<code>susfs</code>'
           elif [ "${{ inputs.INJECT_KSU }}" == "true" ]; then
-            KSU_TEXT='<code>xxksu</code>'
+            KSU_TEXT='<code>kernelsu</code>'
           else
             KSU_TEXT='<code>none</code>'
           fi
