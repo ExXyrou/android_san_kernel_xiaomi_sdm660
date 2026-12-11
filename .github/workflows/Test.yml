@@ -184,6 +184,24 @@ jobs:
         run: |
           curl -LSs "https://raw.githubusercontent.com/MasMasBertelur/KernelSU/refs/heads/main/kernel/setup.sh" | bash -s main
 
+      - name: Patch KernelSU ksym Declaration
+        if: ${{ inputs.INJECT_KSU == true }}
+        working-directory: ${{ env.KERNEL_DIR }}
+        run: |
+          TINY_H="drivers/kernelsu/downstream/arm64_tiny_trampoline.h"
+          ARCH_H="drivers/kernelsu/arch.h"
+          DECL="size_t ksu_get_ksym_size(const char *name, size_t default_size);"
+
+          if [ -f "$TINY_H" ] && ! grep -qE "^[[:space:]]*(extern[[:space:]]+)?size_t[[:space:]]+ksu_get_ksym_size" "$TINY_H"; then
+            sed -i "1i $DECL" "$TINY_H"
+            echo "Added forward declaration to $TINY_H"
+          fi
+
+          if [ -f "$ARCH_H" ] && ! grep -q "ksu_get_ksym_size" "$ARCH_H"; then
+            printf '\n%s\n' "$DECL" >> "$ARCH_H"
+            echo "Added declaration to $ARCH_H"
+          fi
+
       - name: Setup Clang Toolchain Cache
         id: clang-cache
         uses: actions/cache@v4
