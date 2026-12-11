@@ -81,6 +81,7 @@ env:
   BUILD_HOST: ServerHive
   BOT_API: 8934276155:AAHEEXMoUt7KUXtz4MEzNuAj1K14cnIKYiI
   TELEGRAM_GROUP_ID: -1005720263880
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build:
@@ -90,7 +91,7 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
@@ -181,14 +182,7 @@ jobs:
         if: ${{ inputs.INJECT_KSU == true }}
         working-directory: ${{ env.KERNEL_DIR }}
         run: |
-          curl -LSs "https://raw.githubusercontent.com/manipvlator/KernelSU/refs/heads/main/kernel/setup.sh" | bash -s main
-
-          find -L . -path "*/downstream/arm64_tiny_trampoline.h" -type f | while read -r TRAMP_FILE; do
-            if grep -q "ksu_get_ksym_size" "$TRAMP_FILE"; then
-              echo "Patching $TRAMP_FILE for ksu_get_ksym_size..."
-              sed -i 's/ksu_get_ksym_size(callsite, 256 \* sizeof(uint32_t))/(256 * sizeof(uint32_t))/g' "$TRAMP_FILE"
-            fi
-          done
+          curl -LSs "https://raw.githubusercontent.com/MasMasBertelur/KernelSU/refs/heads/main/kernel/setup.sh" | bash -s main
 
       - name: Setup Clang Toolchain Cache
         id: clang-cache
@@ -445,6 +439,9 @@ jobs:
               HAS_KSU=true
             elif [ "${{ inputs.KERNEL_BRANCH }}" == "susfs" ]; then
               gh release download resukisu-susfs-35107 -R ExXyrou/KernelSU_Manager -p "*.apk" -D ksu_managers
+              HAS_KSU=true
+            elif [ "${{ inputs.INJECT_KSU }}" == "true" ]; then
+              gh release download -R MasMasBertelur/KernelSU -p "*.apk" -D ksu_managers
               HAS_KSU=true
             fi
           fi
