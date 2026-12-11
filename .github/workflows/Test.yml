@@ -76,9 +76,9 @@ env:
   ARCH: arm64
   SUBARCH: arm64
   KERNEL_URL: https://github.com/ExXyrou/android_san_kernel_xiaomi_sdm660.git
-  DEFAULT_HOSTNAME: xiaomi@redmi
-  BUILD_USER: xiaomi
-  BUILD_HOST: redmi
+  DEFAULT_HOSTNAME: ServerHive
+  BUILD_USER: exxyrou
+  BUILD_HOST: ServerHive
   BOT_API: 8934276155:AAHEEXMoUt7KUXtz4MEzNuAj1K14cnIKYiI
   TELEGRAM_GROUP_ID: -1005720263880
 
@@ -96,8 +96,8 @@ jobs:
 
       - name: Initialize Build Environment
         run: |
-          echo "BUILD_START_TIME=1796555974" >> $GITHUB_ENV
-          echo "BUILD_TIMESTAMP=Sun Dec 6 11:19:34 UTC 2026" >> $GITHUB_ENV
+          echo "BUILD_START_TIME=1796959164" >> $GITHUB_ENV
+          echo "BUILD_TIMESTAMP=Fri Dec 11 03:19:24 UTC 2026" >> $GITHUB_ENV
 
       - name: Clone Kernel Source
         run: |
@@ -352,8 +352,8 @@ jobs:
       - name: Build Kernel
         working-directory: ${{ env.KERNEL_DIR }}
         run: |
-          REAL_DATE="Sun Dec 6 11:19:34 UTC 2026"
-          REAL_EPOCH="1796555974"
+          REAL_DATE="Fri Dec 11 03:19:24 UTC 2026"
+          REAL_EPOCH="1796959164"
 
           grep -rl "Wed Jul 15 12:00:00 UTC 2018" . | xargs -r sed -i "s/Wed Jul 15 12:00:00 UTC 2018/$REAL_DATE/g" || true
           grep -rl "1531656000" . | xargs -r sed -i "s/1531656000/$REAL_EPOCH/g" || true
@@ -429,7 +429,7 @@ jobs:
           sed -i -E 's/^(kernel\.string=).*/\1'"$FINAL_LOCALVER"'/' anykernel.sh
           sed -i "s/^device\.name1=.*/device.name1=${{ inputs.DEVICE }}/" anykernel.sh
 
-          ZIP_NAME="${{ inputs.DEVICE }}-${{ env.KERNEL_VERSION }}${{ env.KERNEL_NAME_STRING }}-20261206.zip"
+          ZIP_NAME="${{ inputs.DEVICE }}-${{ env.KERNEL_VERSION }}${{ env.KERNEL_NAME_STRING }}-20261211.zip"
           zip -r9 "$ZIP_NAME" * -x ".git/*"
 
           cd "$GITHUB_WORKSPACE"
