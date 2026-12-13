@@ -183,6 +183,20 @@ jobs:
         run: |
           curl -LSs "https://raw.githubusercontent.com/MasMasBertelur/KernelSU/refs/heads/main/kernel/setup.sh" | bash -s main
 
+          # Patch: kernel 4.4 tidak punya ksu_get_ksym_size (tiny trampoline).
+          # Netralkan pemakaiannya agar kompilasi lolos.
+          TRAMPOLINE_FILE="KernelSU/kernel/downstream/arm64_tiny_trampoline.h"
+          if [ -f "$TRAMPOLINE_FILE" ] && grep -q "ksu_get_ksym_size" "$TRAMPOLINE_FILE"; then
+            echo "Patching $TRAMPOLINE_FILE: neutralize ksu_get_ksym_size (not available on kernel 4.4)"
+            sed -i -E 's/^([[:space:]]*)ptrdiff_t depth = ksu_get_ksym_size\(callsite, 256 \* sizeof\(uint32_t\)\);/\1ptrdiff_t depth = 0; \/* patched: ksu_get_ksym_size unavailable on 4.4 *\//' "$TRAMPOLINE_FILE"
+          fi
+
+          # Pastikan tidak ada sisa referensi ke ksu_get_ksym_size
+          if grep -rq "ksu_get_ksym_size" KernelSU/kernel/; then
+            echo "WARNING: ksu_get_ksym_size masih ditemukan, komentari semua referensi..."
+            grep -rl "ksu_get_ksym_size" KernelSU/kernel/ | xargs -r sed -i -E 's/^([^\/]*ksu_get_ksym_size.*)$/\/* \1 *\//'
+          fi
+
       - name: Setup Clang Toolchain Cache
         id: clang-cache
         uses: actions/cache@v4
@@ -550,8 +564,3 @@ jobs:
           path: build-failed.log
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Fallback Log Access Instructions
-        if: failure() && steps.tg_notify_fail.outputs.telegram_ok != 'true'
-        run: |
-          RUN_URL="https
