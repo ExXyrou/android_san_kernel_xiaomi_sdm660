@@ -43,14 +43,10 @@ on:
         default: false
         type: boolean
       INJECT_KSU:
-        description: '🦊 KernelSU Injection'
+        description: '🦊 Inject KernelSU'
         required: true
-        default: 'none'
-        type: choice
-        options:
-          - none
-          - original
-          - kowsu
+        default: false
+        type: boolean
       COMPILER:
         description: '🛠️ Select Compiler'
         required: true
@@ -182,15 +178,10 @@ jobs:
             ccache-${{ inputs.DEVICE }}-${{ inputs.COMPILER }}-
 
       - name: Setup KernelSU
-        if: ${{ inputs.INJECT_KSU != 'none' }}
+        if: ${{ inputs.INJECT_KSU == true }}
         working-directory: ${{ env.KERNEL_DIR }}
         run: |
           curl -LSs "https://raw.githubusercontent.com/MasMasBertelur/KernelSU/refs/heads/main/kernel/setup.sh" | bash -s main
-          if [ "${{ inputs.INJECT_KSU }}" == "kowsu" ]; then
-            echo "KSU_EXPECTED_SIZE=0x375" >> $GITHUB_ENV
-            echo "KSU_EXPECTED_HASH=484fcba6e6c43b1fb09700633bf2fb4758f13cb0b2f4457b80d075084b26c588" >> $GITHUB_ENV
-            echo "KSU_MANAGER_PACKAGE=com.kowx712.supermanager" >> $GITHUB_ENV
-          fi
 
       - name: Setup Clang Toolchain Cache
         id: clang-cache
@@ -340,7 +331,7 @@ jobs:
           [ "${{ inputs.QTI_HAPTICS }}" == "true" ] && enable_config CONFIG_INPUT_QTI_HAPTICS
           [ "${{ inputs.BUILD_NEWCAM }}" == "true" ] && enable_config CONFIG_XIAOMI_NEW_CAMERA_BLOBS
 
-          if [ "${{ inputs.INJECT_KSU }}" != "none" ]; then
+          if [ "${{ inputs.INJECT_KSU }}" == "true" ]; then
             enable_config CONFIG_KSU
             enable_config CONFIG_KSU_TAMPER_SYSCALL_TABLE
           fi
@@ -449,12 +440,10 @@ jobs:
               gh release download resukisu-susfs-35107 -R ExXyrou/KernelSU_Manager -p "*.apk" -D ksu_managers
               mv ksu_managers/*.apk ksu_managers/manager.apk
               HAS_KSU=true
-            elif [ "${{ inputs.INJECT_KSU }}" == "original" ]; then
+            elif [ "${{ inputs.INJECT_KSU }}" == "true" ]; then
               gh release download -R MasMasBertelur/KernelSU -p "*.apk" -D ksu_managers
               mv ksu_managers/*.apk ksu_managers/manager.apk
               HAS_KSU=true
-            elif [ "${{ inputs.INJECT_KSU }}" == "kowsu" ]; then
-              echo "kowsu selected — skipping KSU manager APK download (no manager bundled)."
             fi
           fi
 
@@ -479,10 +468,8 @@ jobs:
             KSU_TEXT='<code>resukisu</code>'
           elif [ "${{ inputs.KERNEL_BRANCH }}" == "susfs" ]; then
             KSU_TEXT='<code>susfs</code>'
-          elif [ "${{ inputs.INJECT_KSU }}" == "original" ]; then
+          elif [ "${{ inputs.INJECT_KSU }}" == "true" ]; then
             KSU_TEXT='<code>kernelsu-original</code>'
-          elif [ "${{ inputs.INJECT_KSU }}" == "kowsu" ]; then
-            KSU_TEXT='<code>kowsu</code>'
           else
             KSU_TEXT='<code>none</code>'
           fi
