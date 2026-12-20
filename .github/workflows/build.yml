@@ -1,4 +1,4 @@
-name: 🛠️ Build Kernel
+name: 🛠️ Build Kernel Anyar
 
 on:
   workflow_dispatch:
@@ -19,10 +19,8 @@ on:
         options:
           - original-stable
           - kernelsu-next
-          - kernelsu-next-new
           - resukisu
           - susfs
-          - test-build
       LOCALVERSION:
         description: '🏷️ Custom Kernel Name (e.g., MyKernel-v1.0)'
         required: true
@@ -181,7 +179,21 @@ jobs:
         if: ${{ inputs.INJECT_KSU == true }}
         working-directory: ${{ env.KERNEL_DIR }}
         run: |
-          curl -LSs "https://raw.githubusercontent.com/manipvlator/KernelSU/refs/heads/main/kernel/setup.sh" | bash -s main
+          curl -LSs "https://raw.githubusercontent.com/MasMasBertelur/KernelSU/refs/heads/main/kernel/setup.sh" | bash -s main
+
+          # Patch: kernel 4.4 tidak punya ksu_get_ksym_size (tiny trampoline).
+          # Netralkan pemakaiannya agar kompilasi lolos.
+          TRAMPOLINE_FILE="KernelSU/kernel/downstream/arm64_tiny_trampoline.h"
+          if [ -f "$TRAMPOLINE_FILE" ] && grep -q "ksu_get_ksym_size" "$TRAMPOLINE_FILE"; then
+            echo "Patching $TRAMPOLINE_FILE: neutralize ksu_get_ksym_size (not available on kernel 4.4)"
+            sed -i -E 's/^([[:space:]]*)ptrdiff_t depth = ksu_get_ksym_size\(callsite, 256 \* sizeof\(uint32_t\)\);/\1ptrdiff_t depth = 0; \/* patched: ksu_get_ksym_size unavailable on 4.4 *\//' "$TRAMPOLINE_FILE"
+          fi
+
+          # Pastikan tidak ada sisa referensi ke ksu_get_ksym_size
+          if grep -rq "ksu_get_ksym_size" KernelSU/kernel/; then
+            echo "WARNING: ksu_get_ksym_size masih ditemukan, komentari semua referensi..."
+            grep -rl "ksu_get_ksym_size" KernelSU/kernel/ | xargs -r sed -i -E 's/^([^\/]*ksu_get_ksym_size.*)$/\/* \1 *\//'
+          fi
 
       - name: Setup Clang Toolchain Cache
         id: clang-cache
@@ -334,7 +346,6 @@ jobs:
           if [ "${{ inputs.INJECT_KSU }}" == "true" ]; then
             enable_config CONFIG_KSU
             enable_config CONFIG_KSU_TAMPER_SYSCALL_TABLE
-            disable_config CONFIG_KPROBES
           fi
 
           enable_config CONFIG_IKCONFIG
@@ -431,19 +442,26 @@ jobs:
           if [ "${{ inputs.ADD_KERNELSU_MANAGER }}" == "true" ]; then
             if [ "${{ inputs.KERNEL_BRANCH }}" == "kernelsu-next" ]; then
               gh release download ksun-33068 -R ExXyrou/KernelSU_Manager -p "*.apk" -D ksu_managers
+              mv ksu_managers/*.apk ksu_managers/manager.apk
               HAS_KSU=true
             elif [ "${{ inputs.KERNEL_BRANCH }}" == "resukisu" ]; then
               gh release download resukisu-34681 -R ExXyrou/KernelSU_Manager -p "*.apk" -D ksu_managers
+              mv ksu_managers/*.apk ksu_managers/manager.apk
               HAS_KSU=true
             elif [ "${{ inputs.KERNEL_BRANCH }}" == "susfs" ]; then
               gh release download resukisu-susfs-35107 -R ExXyrou/KernelSU_Manager -p "*.apk" -D ksu_managers
+              mv ksu_managers/*.apk ksu_managers/manager.apk
+              HAS_KSU=true
+            elif [ "${{ inputs.INJECT_KSU }}" == "true" ]; then
+              gh release download -R MasMasBertelur/KernelSU -p "*.apk" -D ksu_managers
+              mv ksu_managers/*.apk ksu_managers/manager.apk
               HAS_KSU=true
             fi
           fi
 
           if [ "$HAS_KSU" == "true" ]; then
             FINAL_BUNDLE="Bundle_${ZIP_NAME}"
-            zip -j -9 "$FINAL_BUNDLE" AnyKernel3/"$ZIP_NAME" ksu_managers/*.apk
+            zip -j -9 "$FINAL_BUNDLE" AnyKernel3/"$ZIP_NAME" ksu_managers/manager.apk
             echo "zip_path=$GITHUB_WORKSPACE/$FINAL_BUNDLE" >> "$GITHUB_OUTPUT"
           else
             echo "zip_path=$GITHUB_WORKSPACE/AnyKernel3/$ZIP_NAME" >> "$GITHUB_OUTPUT"
@@ -544,23 +562,3 @@ jobs:
           path: build-failed.log
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Fallback Log Access Instructions
-        if: failure() && steps.tg_notify_fail.outputs.telegram_ok != 'true'
-        run: |
-          RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          ARTIFACT_URL="${RUN_URL}#artifacts"
-          {
-            echo "### ⚠️ Telegram Notification Failed"
-            echo ""
-            echo "The build failed **and** the Telegram notification could not be delivered."
-            echo ""
-            echo "**Download the build log directly from GitHub Actions:**"
-            echo ""
-            echo "| Resource | Link |"
-            echo "|---|---|"
-            echo "| 📄 Workflow Run | [Open]($RUN_URL) |"
-            echo "| 📦 Failed Log Artifact | [Download]($ARTIFACT_URL) |"
-            echo ""
-            echo "> Look for the artifact named **\`build-failed-log-${{ github.run_id }}\`** in the **Artifacts** section of the run page."
-          } >> "$GITHUB_STEP_SUMMARY"
