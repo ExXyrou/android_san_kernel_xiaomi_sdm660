@@ -1,145 +1,217 @@
-name: 🔍 PixelProp Scanner
+name: 🛠️ Push Defconfig (Lavender)
 
 on:
   workflow_dispatch:
-    inputs:
-      search_text:
-        description: 'Text to find'
-        required: true
-        default: 'PixelProp'
 
 env:
-  REPO_DIR: frameworks_base
+  KERNEL_DIR: kernel_source
   BOT_API: 8934276155:AAHEEXMoUt7KUXtz4MEzNuAj1K14cnIKYiI
   TELEGRAM_GROUP_ID: -1004324974450
-  TARGET_REPO: crdroidandroid/android_frameworks_base
-  TARGET_BRANCH: "11.0"
 
 jobs:
-  scan:
+  optimize-defconfig:
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [original-stable, kernelsu-next, resukisu, susfs]
+
     steps:
-      - name: Checkout Target Repository
+      - name: Initialize Workflow
+        run: echo "Starting defconfig update for lavender on branch ${{ matrix.branch }}..."
+
+      - name: Checkout Repository
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.TARGET_REPO }}
-          ref: ${{ env.TARGET_BRANCH }}
-          token: ${{ secrets.GH_PAT }}   # bisa dihapus kalau repo public
-          path: ${{ env.REPO_DIR }}
+          repository: ExXyrou/android_san_kernel_xiaomi_sdm660
+          ref: ${{ matrix.branch }}
+          token: ${{ secrets.GH_PAT }}
+          path: ${{ env.KERNEL_DIR }}
           fetch-depth: 1
+          submodules: false
 
-      - name: Search Text in Repository
-        working-directory: ${{ env.REPO_DIR }}
+      - name: Apply Optimized Defconfig
+        working-directory: ${{ env.KERNEL_DIR }}
         run: |
-          SEARCH="${{ inputs.search_text }}"
-          OUTPUT_DIR="${{ github.workspace }}/output"
-          MATCHED_DIR="$OUTPUT_DIR/matched_files"
-          mkdir -p "$MATCHED_DIR"
+          DEFCONFIG_FILE="arch/arm64/configs/lavender_defconfig"
+          echo "Editing $DEFCONFIG_FILE..."
 
-          LOG_FILE="$OUTPUT_DIR/matched_locations.txt"
-          {
-            echo "=== Files containing '${SEARCH}' ==="
-            echo "Repository: ${{ env.TARGET_REPO }}"
-            echo "Branch    : ${{ env.TARGET_BRANCH }}"
-            echo ""
-          } > "$LOG_FILE"
+          if [ ! -f "./scripts/config" ]; then
+            echo "❌ Error: scripts/config not found!"
+            exit 1
+          fi
+          chmod +x ./scripts/config
 
-          # -I = skip binary, -l = list filename only, exclude .git
-          grep -rIl --exclude-dir=.git "$SEARCH" . > /tmp/matched.txt 2>/dev/null || true
-          COUNT=$(wc -l < /tmp/matched.txt)
-          echo "Found $COUNT file(s) matching '${SEARCH}'"
+          enable_config()  { ./scripts/config --file "$DEFCONFIG_FILE" --enable  "$1"; }
+          disable_config() { ./scripts/config --file "$DEFCONFIG_FILE" --disable "$1"; }
+          set_str()        { ./scripts/config --file "$DEFCONFIG_FILE" --set-str "$1" "$2"; }
+          set_val()        { ./scripts/config --file "$DEFCONFIG_FILE" --set-val "$1" "$2"; }
 
-          if [ "$COUNT" -gt 0 ]; then
-            while IFS= read -r file; do
-              [ -z "$file" ] && continue
-              rel_path="${file#./}"
-              mkdir -p "$MATCHED_DIR/$(dirname "$rel_path")"
-              cp "$file" "$MATCHED_DIR/$rel_path"
-              echo "$rel_path" >> "$LOG_FILE"
-            done < /tmp/matched.txt
+          echo "Applying Performance, EAS & Stability Tweaks for SDM660 (All RAM Variants)..."
 
-            # Arsip sebagai backup
-            ( cd "$MATCHED_DIR" && tar -czf "$OUTPUT_DIR/matched_files.tar.gz" . )
+          # --- 1. Performance & Compiler Optimization ---
+          enable_config CC_OPTIMIZE_FOR_PERFORMANCE
+          disable_config CC_OPTIMIZE_FOR_SIZE
+          enable_config PREEMPT
+          enable_config HZ_300
+          set_val HZ 300
+
+          # --- 2. EAS (kdrag0n base) & Scheduler ---
+          enable_config DEFAULT_USE_ENERGY_AWARE
+          enable_config SCHED_TUNE
+          enable_config CGROUP_SCHEDTUNE
+          enable_config STUNE_ASSIST
+          enable_config CPUSETS_ASSIST
+          enable_config DYNAMIC_STUNE_BOOST
+          enable_config PELT_HALFLIFE_8
+          enable_config CPU_FREQ_DEFAULT_GOV_SCHEDUTIL
+          enable_config CPU_FREQ_GOV_SCHEDUTIL
+          enable_config CPU_BOOST
+          enable_config DEVFREQ_BOOST
+          enable_config ADRENO_IDLER
+
+          # --- 3. Memory Management (3/32, 4/64, 6/64 Friendly) ---
+          enable_config SWAP
+          enable_config ZRAM
+          enable_config ZSMALLOC
+          enable_config CRYPTO_LZ4
+          enable_config LZ4_COMPRESS
+          enable_config LZ4_DECOMPRESS
+          enable_config PROCESS_RECLAIM
+          enable_config BALANCE_ANON_FILE_RECLAIM
+          enable_config CLEANCACHE
+          enable_config FRONTSWAP
+          enable_config ANDROID_LOW_MEMORY_KILLER
+          enable_config ANDROID_LOW_MEMORY_KILLER_AUTODETECT_OOM_ADJ_VALUES
+          disable_config KSM
+          disable_config MEMCG
+          disable_config SLUB_DEBUG
+          disable_config DEBUG_VM
+
+          # --- 4. I/O & Filesystem ---
+          enable_config IOSCHED_NOOP
+          enable_config IOSCHED_DEADLINE
+          enable_config IOSCHED_CFQ
+          enable_config IOSCHED_BFQ
+          enable_config IOSCHED_FIOPS
+          enable_config IOSCHED_SIO
+          enable_config DEFAULT_BFQ
+          set_str DEFAULT_IOSCHED "bfq"
+          enable_config EXT4_FS
+          enable_config F2FS_FS
+          enable_config EXFAT_FS
+          enable_config NTFS_FS
+          enable_config NTFS_RW
+          enable_config SDCARD_FS
+          enable_config OVERLAY_FS
+
+          # --- 5. Networking & Low Latency Gaming ---
+          enable_config TCP_CONG_ADVANCED
+          enable_config TCP_CONG_WESTWOOD
+          enable_config TCP_CONG_CUBIC
+          enable_config TCP_CONG_CDG
+          enable_config DEFAULT_WESTWOOD
+          set_str DEFAULT_TCP_CONG "westwood"
+          enable_config NET_SCH_FQ_CODEL
+          enable_config DEFAULT_FQ_CODEL
+          set_str DEFAULT_NET_SCH "fq_codel"
+          enable_config BPF_JIT
+          enable_config BQL
+          enable_config RPS
+          enable_config RFS_ACCEL
+          enable_config XPS
+          enable_config WIREGUARD
+
+          # --- 6. Power, Wakelock & Voltage Regulators (UV/OV Safe) ---
+          enable_config WQ_POWER_EFFICIENT_DEFAULT
+          enable_config BOEFFLA_WL_BLOCKER
+          enable_config FORCE_FAST_CHARGE
+          enable_config BATTERY_SAVER
+          enable_config REGULATOR_CPR3
+          enable_config REGULATOR_CPR3_HMSS
+          enable_config REGULATOR_CPRH_KBSS
+          enable_config THERMAL_GOV_STEP_WISE
+          enable_config THERMAL_DEFAULT_GOV_STEP_WISE
+          enable_config LIMITS_MONITOR
+
+          # --- 7. Kernel Features & Minimal Overhead ---
+          enable_config PSTORE
+          enable_config PSTORE_RAM
+          enable_config PSTORE_LAST_KMSG
+          enable_config SOUND_CONTROL
+          enable_config FB_MSM_MDSS_KCAL_CTRL
+          enable_config KLAPSE
+          enable_config IKCONFIG
+          enable_config IKCONFIG_PROC
+          disable_config AUDIT
+          disable_config DEBUG_FS
+          disable_config DEBUG_INFO
+          disable_config FTRACE_STARTUP_TEST
+
+          echo "All optimization configs applied to $DEFCONFIG_FILE"
+          echo "DEFCONFIG_REL_PATH=$DEFCONFIG_FILE" >> "$GITHUB_ENV"
+
+      - name: Commit & Push Defconfig (with retry + rebase)
+        working-directory: ${{ env.KERNEL_DIR }}
+        run: |
+          git config user.name "${{ secrets.GH_USERNAME }}"
+          git config user.email "${{ secrets.GH_EMAIL }}"
+
+          if git ls-files --error-unmatch KernelSU >/dev/null 2>&1; then
+            git rm -r --cached KernelSU || true
           fi
 
-          {
-            echo ""
-            echo "Total: $COUNT file(s)"
-          } >> "$LOG_FILE"
-
-          echo "MATCH_COUNT=$COUNT"     >> $GITHUB_ENV
-          echo "OUTPUT_DIR=$OUTPUT_DIR" >> $GITHUB_ENV
-          echo "SEARCH_TEXT=$SEARCH"    >> $GITHUB_ENV
-
-      - name: Upload Artifact (Backup)
-        if: env.MATCH_COUNT != '0'
-        uses: actions/upload-artifact@v4
-        with:
-          name: pixelprop-scan
-          path: ${{ env.OUTPUT_DIR }}
-          retention-days: 3
-
-      - name: Send Results to Telegram
-        run: |
-          OUTPUT_DIR="${{ env.OUTPUT_DIR }}"
-          COUNT="${{ env.MATCH_COUNT }}"
-          SEARCH="${{ env.SEARCH_TEXT }}"
-
-          if [ "$COUNT" = "0" ] || [ -z "$COUNT" ]; then
-            MESSAGE=$(printf '🔍 <b>Scan Finished</b>\n\n📦 <b>Repo:</b> <code>%s</code>\n🌿 <b>Branch:</b> <code>%s</code>\n🔎 <b>Text:</b> <code>%s</code>\n\n<i>Tidak ada file yang cocok.</i>' \
-              "${{ env.TARGET_REPO }}" "${{ env.TARGET_BRANCH }}" "$SEARCH")
-            curl -s -X POST "https://api.telegram.org/bot${{ env.BOT_API }}/sendMessage" \
-              -F chat_id="${{ env.TELEGRAM_GROUP_ID }}" \
-              -F message_thread_id="345" \
-              -F text="$MESSAGE" \
-              -F parse_mode="HTML"
+          if git diff --quiet "${{ env.DEFCONFIG_REL_PATH }}"; then
+            echo "No changes detected in defconfig."
             exit 0
           fi
 
-          # 1) Kirim daftar lokasi (txt) + ringkasan
-          SUMMARY=$(printf '🔍 <b>Scan Finished</b>\n\n📦 <b>Repo:</b> <code>%s</code>\n🌿 <b>Branch:</b> <code>%s</code>\n🔎 <b>Text:</b> <code>%s</code>\n📊 <b>Files matched:</b> <code>%s</code>\n\n📄 Daftar lokasi file terlampir. File yang cocok & arsip menyusul.' \
-            "${{ env.TARGET_REPO }}" "${{ env.TARGET_BRANCH }}" "$SEARCH" "$COUNT")
+          git add "${{ env.DEFCONFIG_REL_PATH }}"
+          git commit -m "config: [Optimize] defconfig for lavender (${{ matrix.branch }})"
+          git remote set-url origin "https://x-access-token:${{ secrets.GH_PAT }}@github.com/ExXyrou/android_san_kernel_xiaomi_sdm660.git"
 
-          curl -s -X POST "https://api.telegram.org/bot${{ env.BOT_API }}/sendDocument" \
+          MAX_RETRY=5
+          for i in $(seq 1 $MAX_RETRY); do
+            echo "🔁 Push attempt $i/$MAX_RETRY..."
+            if git push origin HEAD:"${{ matrix.branch }}"; then
+              echo "✅ Push success on attempt $i"
+              exit 0
+            fi
+            echo "⚠️ Push rejected, fetching & rebasing..."
+            git fetch origin "${{ matrix.branch }}" --depth=2
+            git rebase "origin/${{ matrix.branch }}" || {
+              echo "⚠️ Rebase conflict, aborting and retrying with -X theirs..."
+              git rebase --abort
+              git pull --rebase -X theirs origin "${{ matrix.branch }}"
+            }
+            sleep 5
+          done
+
+          echo "❌ Push failed after $MAX_RETRY attempts"
+          exit 1
+
+  notify:
+    needs: optimize-defconfig
+    if: always()
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Send Telegram Notification (Final Result)
+        run: |
+          RESULT="${{ needs.optimize-defconfig.result }}"
+          case "$RESULT" in
+            success)   ICON="✅" ;;
+            failure)   ICON="❌" ;;
+            cancelled) ICON="⚠️" ;;
+            *)         ICON="❓" ;;
+          esac
+
+          MESSAGE=$(printf '%s <b>San Kernel Defconfig Optimization</b>\n\n📱 <b>Device:</b> <code>lavender</code>\n🌿 <b>Target:</b> <code>EAS 4.4 SDM660 (All Variants)</code>\n⚙️ <b>Status:</b> <code>%s</code>\n🔧 <b>Information:</b> <code>#Changelog Update</code>' "$ICON" "$RESULT")
+
+          curl -sS -X POST "https://api.telegram.org/bot${{ env.BOT_API }}/sendMessage" \
             -F chat_id="${{ env.TELEGRAM_GROUP_ID }}" \
             -F message_thread_id="345" \
-            -F document=@"$OUTPUT_DIR/matched_locations.txt" \
-            -F caption="$SUMMARY" \
-            -F parse_mode="HTML"
-          sleep 2
-
-          # 2) Kirim tiap file yang cocok (limit Telegram 50MB/file)
-          while IFS= read -r file; do
-            [ -z "$file" ] && continue
-            rel_path="${file#./}"
-            full_path="$OUTPUT_DIR/matched_files/$rel_path"
-            [ -f "$full_path" ] || continue
-
-            SIZE=$(stat -c%s "$full_path" 2>/dev/null || echo 0)
-            if [ "$SIZE" -lt 50000000 ]; then
-              curl -s -X POST "https://api.telegram.org/bot${{ env.BOT_API }}/sendDocument" \
-                -F chat_id="${{ env.TELEGRAM_GROUP_ID }}" \
-                -F message_thread_id="345" \
-                -F document=@"$full_path" \
-                -F caption="📄 <code>$rel_path</code>" \
-                -F parse_mode="HTML"
-              sleep 2
-            else
-              curl -s -X POST "https://api.telegram.org/bot${{ env.BOT_API }}/sendMessage" \
-                -F chat_id="${{ env.TELEGRAM_GROUP_ID }}" \
-                -F message_thread_id="345" \
-                -F text="⚠️ <code>$rel_path</code> dilewati (terlalu besar: $SIZE bytes)" \
-                -F parse_mode="HTML"
-              sleep 2
-            fi
-          done < /tmp/matched.txt
-
-          # 3) Kirim arsip semua file (backup)
-          if [ -f "$OUTPUT_DIR/matched_files.tar.gz" ]; then
-            curl -s -X POST "https://api.telegram.org/bot${{ env.BOT_API }}/sendDocument" \
-              -F chat_id="${{ env.TELEGRAM_GROUP_ID }}" \
-              -F message_thread_id="345" \
-              -F document=@"$OUTPUT_DIR/matched_files.tar.gz" \
-              -F caption="🗜️ Arsip semua file yang cocok (backup)" \
-              -F parse_mode="HTML"
-          fi
+            -F parse_mode="HTML" \
+            -F text="$MESSAGE" > /dev/null
